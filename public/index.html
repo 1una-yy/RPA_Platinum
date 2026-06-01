@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>RPA 流程機器人管理系統</title>
+  <!-- 模板配色與字型 -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+  <style>
+    .gradient-bg{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%)}
+    .card-hover{transition:all .3s ease}
+    .card-hover:hover{transform:translateY(-5px);box-shadow:0 20px 25px -5px rgba(0,0,0,.1)}
+    .log-container{background:#1a1a1a;color:#00ff00;font-family:'Courier New',monospace;font-size:12px;line-height:1.4}
+    .modal{backdrop-filter:blur(10px);background:rgba(0,0,0,.5)}
+    .tab-content{display:none}.tab-content.active{display:block}
+    .code-editor{font-family:'Monaco','Menlo','Ubuntu Mono',monospace;font-size:13px;line-height:1.5}
+    html,body{overflow-x:hidden}
+    .label-req::after{content:'*'; color:#ef4444; margin-left:4px}
+  </style>
+</head>
+<body class="bg-gray-100 font-sans">
+  <!-- Header（模板樣式） -->
+  <header class="gradient-bg text-white shadow-lg sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 py-4">
+      <div class="flex justify-between items-center">
+        <div class="flex items-center">
+          <i class="fas fa-robot text-3xl mr-3"></i>
+          <div>
+            <h1 class="text-2xl font-bold">RPA 自動化系統</h1>
+            <p class="text-sm opacity-90">Robotic Process Automation</p>
+          </div>
+        </div>
+        <div class="flex items-center space-x-4">
+          <div class="text-right">
+            <div class="text-sm opacity-90">系統狀態</div>
+            <div id="system-status" class="px-3 py-1 rounded-full text-xs font-semibold bg-green-500">
+              運行中
+            </div>
+          </div>
+          <a
+            title="拖到書籤列，進到要錄的網站後點一下即可載入錄製器"
+            href="javascript:(()=>{var s=document.createElement('script');s.src='http://localhost:3230/recorder.js?'+Date.now();document.head.appendChild(s);})();"
+            class="bg-pink-600 text-white px-3 py-2 rounded hover:bg-pink-700 text-sm font-medium flex items-center"
+          >
+            <i class="fas fa-record-vinyl mr-2"></i>啟用錄製器
+          </a>
+          <button onclick="window.location.reload()" class="p-2 hover:bg-white hover:bg-opacity-10 rounded">
+            <i class="fas fa-sync-alt"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容（模板版面） -->
+  <main class="max-w-7xl mx-auto px-4 py-8">
+    <!-- 統計卡片 -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+        <div class="flex items-center">
+          <div class="p-3 rounded-full bg-blue-100 text-blue-600">
+            <i class="fas fa-tasks text-xl"></i>
+          </div>
+          <div class="ml-4">
+            <h3 class="text-gray-500 text-sm">總任務數</h3>
+            <p class="text-2xl font-semibold" id="total-tasks">0</p>
+          </div>
+        </div>
+      </div>
+      <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+        <div class="flex items-center">
+          <div class="p-3 rounded-full bg-green-100 text-green-600">
+            <i class="fas fa-play text-xl"></i>
+          </div>
+          <div class="ml-4">
+            <h3 class="text-gray-500 text-sm">運行中</h3>
+            <p class="text-2xl font-semibold" id="running-tasks">0</p>
+          </div>
+        </div>
+      </div>
+      <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+        <div class="flex items-center">
+          <div class="p-3 rounded-full bg-purple-100 text-purple-600">
+            <i class="fas fa-code text-xl"></i>
+          </div>
+          <div class="ml-4">
+            <h3 class="text-gray-500 text-sm">腳本數量</h3>
+            <p class="text-2xl font-semibold" id="total-scripts">0</p>
+          </div>
+        </div>
+      </div>
+      <div class="bg-white rounded-lg shadow-md p-6 card-hover">
+        <div class="flex items-center">
+          <div class="p-3 rounded-full bg-orange-100 text-orange-600">
+            <i class="fas fa-eye text-xl"></i>
+          </div>
+          <div class="ml-4">
+            <h3 class="text-gray-500 text-sm">監控項目</h3>
+            <p class="text-2xl font-semibold" id="total-monitors">0</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 內容卡 + 分頁 -->
+    <div class="bg-white rounded-lg shadow-lg">
+      <!-- Tabs -->
+      <div class="border-b border-gray-200">
+        <nav class="flex space-x-8 px-6">
+          <button onclick="switchTab('tasks')" id="tasks-tab" class="py-4 px-1 border-b-2 border-blue-500 font-medium text-sm text-blue-600 tab-button">
+            <i class="fas fa-list mr-2"></i>任務管理
+          </button>
+          <button onclick="switchTab('scripts')" id="scripts-tab" class="py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 tab-button">
+            <i class="fas fa-code mr-2"></i>腳本管理
+          </button>
+          <button onclick="switchTab('monitors')" id="monitors-tab" class="py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 tab-button">
+            <i class="fas fa-eye mr-2"></i>網站監控
+          </button>
+          <button onclick="switchTab('creds')" id="creds-tab" class="py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 tab-button">
+            <i class="fas fa-key mr-2"></i>憑證管理
+          </button>
+          <button onclick="switchTab('logs')" id="logs-tab" class="py-4 px-1 border-b-2 border-transparent font-medium text-sm text-gray-500 hover:text-gray-700 tab-button">
+            <i class="fas fa-file-alt mr-2"></i>執行紀錄
+          </button>
+        </nav>
+      </div>
+
+      <!-- Tab 內容 -->
+      <div class="p-6">
+        <!-- 任務管理（改為彈窗建立，不再顯示舊表單） -->
+        <div id="tasks-content" class="tab-content active">
+          <div class="flex justify-between items-center mb-6">
+            <h2 class="text-xl font-semibold">任務管理</h2>
+            <div class="flex space-x-3">
+              <button id="btn-load-tasks" class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
+                <i class="fas fa-sync-alt mr-2"></i>重新載入列表
+              </button>
+              <button id="btn-open-task-modal" class="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700">
+                <i class="fas fa-plus mr-2"></i>新增任務
+              </button>
+            </div>
+          </div>
+
+          <!-- 任務表格（保留 id） -->
+          <div class="overflow-x-auto">
+            <table id="tbl-tasks" class="min-w-full table-auto border text-sm">
+              <thead class="bg-gray-100">
+                <tr><th class="px-4 py-2">ID</th><th>名稱</th><th>Script</th><th>排程</th><th>啟用</th><th>操作</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 腳本管理 -->
+        <div id="scripts-content" class="tab-content">
+          <div class="flex justify-between items-center mb-6">
+            <h2 class="text-xl font-semibold">腳本管理</h2>
+            <div class="flex space-x-3">
+              <button id="btn-load-scripts" class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
+                <i class="fas fa-sync-alt mr-2"></i>重新載入列表
+              </button>
+              <button class="bg-green-600 text-white px-4 py-2 rounded-lg hover:bg-green-700"
+                      onclick="document.getElementById('script-form-wrap').scrollIntoView({behavior:'smooth'})">
+                <i class="fas fa-plus mr-2"></i>新增腳本
+              </button>
+            </div>
+          </div>
+
+          <!-- 新增腳本（保留 id） -->
+          <div id="script-form-wrap" class="bg-gray-50 border rounded-lg p-4 mb-6">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <label class="block">名稱
+                <input id="sc-name" class="w-full border p-2 rounded" placeholder="example-com">
+              </label>
+              <label class="block">類型
+                <select id="sc-type" class="w-full border p-2 rounded"><option value="json">json</option></select>
+              </label>
+            </div>
+            <div class="mt-3">
+              <label class="block">內容（JSON）
+                <textarea id="sc-content" class="w-full border p-2 rounded font-mono text-sm code-editor" rows="6"
+                  placeholder='[{"type":"goto","url":"https://example.com"},{"type":"waitForSelector","selector":"h1"},{"type":"extract","rowSelector":"body","fields":[{"name":"title","selector":"h1"}]}]'></textarea>
+              </label>
+            </div>
+            <button id="btn-add-script" class="mt-3 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+              新增 Script
+            </button>
+          </div>
+
+          <!-- 腳本列表 -->
+          <div class="bg-white border rounded-lg p-4">
+            <table id="tbl-scripts" class="w-full border text-sm">
+              <thead class="bg-gray-100"><tr><th class="p-2">ID</th><th>名稱</th><th>類型</th><th>操作</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 網站監控 -->
+        <div id="monitors-content" class="tab-content">
+          <div class="flex justify-between items-center mb-6">
+            <h2 class="text-xl font-semibold">網站監控</h2>
+            <div class="flex space-x-3">
+              <button id="btn-load-monitors" class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
+                <i class="fas fa-sync-alt mr-2"></i>重新載入列表
+              </button>
+              <button class="bg-orange-600 text-white px-4 py-2 rounded-lg hover:bg-orange-700"
+                      onclick="document.getElementById('monitor-form-wrap').scrollIntoView({behavior:'smooth'})">
+                <i class="fas fa-plus mr-2"></i>新增監控
+              </button>
+            </div>
+          </div>
+
+          <!-- 新增監控（保留 id） -->
+          <div id="monitor-form-wrap" class="bg-gray-50 border rounded-lg p-4 mb-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <label class="block">名稱
+                <input id="mn-name" class="w-full border p-2 rounded" placeholder="TaipeiTemp">
+              </label>
+              <label class="block">種類
+                <select id="mn-kind" class="w-full border p-2 rounded">
+                  <option value="json">json</option><option value="web">web</option>
+                </select>
+              </label>
+              <label class="block">Compare
+                <select id="mn-compare" class="w-full border p-2 rounded">
+                  <option>number</option><option>text</option><option>hash</option>
+                </select>
+              </label>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
+              <label class="block">URL
+                <input id="mn-url" class="w-full border p-2 rounded" placeholder="https://api.open-meteo.com/...">
+              </label>
+              <label class="block">json_path 或 selector
+                <input id="mn-extra" class="w-full border p-2 rounded" placeholder="current_weather.temperature 或 #main h1">
+              </label>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
+              <label class="block">Cron（選填）
+                <input id="mn-cron" class="w-full border p-2 rounded" placeholder="*/30 * * * *">
+              </label>
+              <label class="block">啟用
+                <select id="mn-enabled" class="w-full border p-2 rounded"><option value="0">否</option><option value="1">是</option></select>
+              </label>
+            </div>
+            <button id="btn-add-monitor" class="mt-3 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+              新增 Monitor
+            </button>
+          </div>
+
+          <!-- 監控列表 -->
+          <div class="bg-white border rounded-lg p-4">
+            <table id="tbl-monitors" class="w-full border text-sm">
+              <thead class="bg-gray-100"><tr><th>ID</th><th>名稱</th><th>種類</th><th>Compare</th><th>Cron</th><th>啟用</th><th>操作</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 憑證管理 -->
+        <div id="creds-content" class="tab-content">
+          <div class="flex justify-between items-center mb-6">
+            <h2 class="text-xl font-semibold">憑證管理</h2>
+            <div>
+              <button id="btn-load-creds" class="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700">
+                <i class="fas fa-sync-alt mr-2"></i>重新載入列表
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-gray-50 border rounded-lg p-4 mb-6">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <label class="block">名稱
+                <input id="cr-name" class="w-full border p-2 rounded" placeholder="myTargetSite">
+              </label>
+              <label class="block">帳號
+                <input id="cr-user" class="w-full border p-2 rounded" placeholder="username">
+              </label>
+              <label class="block">密碼
+                <input id="cr-pass" type="password" class="w-full border p-2 rounded" placeholder="password">
+              </label>
+            </div>
+            <button id="btn-add-cred" class="mt-3 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
+              新增 Credential
+            </button>
+          </div>
+
+          <div class="bg-white border rounded-lg p-4">
+            <table id="tbl-creds" class="w-full border text-sm">
+              <thead class="bg-gray-100"><tr><th>ID</th><th>名稱</th><th>建立時間</th><th>操作</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 執行紀錄 -->
+        <div id="logs-content" class="tab-content">
+          <div class="flex justify-between items-center mb-4">
+            <h2 class="text-xl font-semibold">執行紀錄</h2>
+          </div>
+
+          <div class="bg-gray-50 border rounded-lg p-4 mb-4">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+              <label class="block">Task ID
+                <input id="ex-task-id" class="w-full border p-2 rounded" placeholder="輸入 Task ID">
+              </label>
+              <button id="btn-load-execs" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">載入執行紀錄</button>
+              <button id="btn-load-records" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">載入擷取資料</button>
+              <a id="a-export" href="#" target="_blank" class="text-center bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700">下載 CSV</a>
+            </div>
+          </div>
+
+          <div class="bg-white border rounded-lg p-4">
+            <h3 class="font-semibold mb-2">Executions</h3>
+            <table id="tbl-execs" class="w-full border text-sm">
+              <thead class="bg-gray-100"><tr><th>ID</th><th>Status</th><th>開始</th><th>結束</th><th>Rows</th><th>錯誤</th></tr></thead>
+              <tbody></tbody>
+            </table>
+
+            <h3 class="font-semibold mt-6 mb-2">Records</h3>
+            <table id="tbl-records" class="w-full border text-sm">
+              <thead class="bg-gray-100"><tr><th>#</th><th>資料</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+
+          <div class="mt-6">
+            <div class="log-container rounded-lg p-4 h-80 overflow-y-auto">
+              <div id="logs-content-inner">載入中...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 任務新增彈窗（取代舊表單） -->
+  <div id="task-modal" class="fixed inset-0 hidden modal z-[100] flex items-center justify-center p-4">
+    <div class="bg-white w-full max-w-xl rounded-xl shadow-2xl">
+      <div class="px-6 py-4 border-b">
+        <h3 class="text-xl font-semibold">新增任務</h3>
+      </div>
+      <div class="p-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <label class="block"> <span class="label-req">名稱</span>
+            <input id="md-tk-name" class="w-full border p-2 rounded" placeholder="example-run">
+          </label>
+          <label class="block"> <span class="label-req">Script ID</span>
+            <input id="md-tk-script-id" class="w-full border p-2 rounded" placeholder="1">
+          </label>
+          <label class="block">Credential 名稱（選填）
+            <input id="md-tk-cred" class="w-full border p-2 rounded" placeholder="myTargetSite (選填)">
+          </label>
+          <label class="block">Cron 排程（選填）
+            <input id="md-tk-cron" class="w-full border p-2 rounded" placeholder="*/10 * * * * (選填)">
+          </label>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+          <label class="block">啟用
+            <select id="md-tk-enabled" class="w-full border p-2 rounded">
+              <option value="0" selected>否</option>
+              <option value="1">是</option>
+            </select>
+          </label>
+          <label class="block">成功寄信
+            <select id="md-tk-notify-ok" class="w-full border p-2 rounded">
+              <option value="0" selected>否</option>
+              <option value="1">是</option>
+            </select>
+          </label>
+          <label class="block">失敗寄信
+            <select id="md-tk-notify-err" class="w-full border p-2 rounded">
+              <option value="0">否</option>
+              <option value="1" selected>是</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="px-6 py-4 border-t flex justify-end space-x-3">
+        <button id="md-btn-cancel" class="px-4 py-2 rounded bg-gray-200 hover:bg-gray-300">取消</button>
+        <button id="btn-add-task" class="px-4 py-2 rounded bg-blue-600 text-white hover:bg-blue-700">確認</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 簡單的分頁切換與資料操作 -->
+  <script>
+    const $  = (s, r=document) => r.querySelector(s);
+    const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+    const api = (url, opt={}) =>
+      fetch(url, { headers:{'Content-Type':'application/json'}, ...opt })
+        .then(async r => { const t = await r.text(); try { return JSON.parse(t); } catch { return t; } });
+
+    function openTaskModal() {
+      // 預設值
+      $('#md-tk-name').value = '';
+      $('#md-tk-script-id').value = '';
+      $('#md-tk-cred').value = '';
+      $('#md-tk-cron').value = '';
+      $('#md-tk-enabled').value = '0';
+      $('#md-tk-notify-ok').value = '0';
+      $('#md-tk-notify-err').value = '1';
+      $('#task-modal').classList.remove('hidden');
+      setTimeout(()=>$('#md-tk-name').focus(),0);
+    }
+    function closeTaskModal(){ $('#task-modal').classList.add('hidden'); }
+
+    async function runScriptRow(id) {
+      const create = await api('/api/tasks', {
+        method:'POST',
+        body: JSON.stringify({ name:'run-'+id, script_id:id, enabled:0 })
+      });
+      if (create?.id) {
+        const exec = await api(`/api/tasks/${create.id}/run`, { method:'POST' });
+        alert('執行結果：' + JSON.stringify(exec));
+      }
+    }
+
+    // --- Scripts ---
+    async function editScriptRow(id) {
+      const name = prompt('新名稱：');
+      if (!name) return;
+      const content = prompt('新的 JSON 內容：', '[]');
+      await api(`/api/scripts/${id}`, {
+        method:'PUT',
+        body: JSON.stringify({ name, type:'json', content })
+      });
+      $('#btn-load-scripts')?.click();
+    }
+    async function deleteScriptRow(id) {
+      if (!confirm('確認刪除?')) return;
+      await api(`/api/scripts/${id}`, { method:'DELETE' });
+      $('#btn-load-scripts')?.click();
+    }
+
+    // --- Tasks ---
+    async function runTaskRow(id) {
+      const res = await api(`/api/tasks/${id}/run`, { method:'POST' });
+      alert('執行結果：' + JSON.stringify(res));
+    }
+    async function editTaskRow(id) {
+      const name = prompt('新名稱：');
+      if (!name) return;
+      await api(`/api/tasks/${id}`, {
+        method:'PUT',
+        body: JSON.stringify({ name })
+      });
+      $('#btn-load-tasks')?.click();
+    }
+    async function toggleTaskRow(id, enabled) {
+      await api(`/api/tasks/${id}/enabled`, {
+        method:'PATCH',
+        body: JSON.stringify({ enabled: enabled ? 0 : 1 })
+      });
+      $('#btn-load-tasks')?.click();
+    }
+    async function deleteTaskRow(id) {
+      if (!confirm('確認刪除?')) return;
+      await api(`/api/tasks/${id}`, { method:'DELETE' });
+      $('#btn-load-tasks')?.click();
+    }
+
+    // --- Monitors ---
+    async function runMonitorRow(id) {
+      const res = await api(`/api/monitors/${id}/run`, { method:'POST' });
+      alert('執行結果：' + JSON.stringify(res));
+    }
+    async function editMonitorRow(id) {
+      const name = prompt('新名稱：');
+      if (!name) return;
+      await api(`/api/monitors/${id}`, {
+        method:'PUT',
+        body: JSON.stringify({ name })
+      });
+      $('#btn-load-monitors')?.click();
+    }
+    async function deleteMonitorRow(id) {
+      if (!confirm('確認刪除?')) return;
+      await api(`/api/monitors/${id}`, { method:'DELETE' });
+      $('#btn-load-monitors')?.click();
+    }
+
+    // --- Credentials ---
+    async function editCredRow(id) {
+      const name = prompt('新名稱：');
+      if (!name) return;
+      await api(`/api/credentials/${id}`, {
+        method:'PUT',
+        body: JSON.stringify({ name })
+      });
+      $('#btn-load-creds')?.click();
+    }
+    async function deleteCredRow(id) {
+      if (!confirm('確認刪除?')) return;
+      await api(`/api/credentials/${id}`, { method:'DELETE' });
+      $('#btn-load-creds')?.click();
+    }
+
+    // ---- 統計卡片 / 健康檢查 ----
+    async function loadStats() {
+      try {
+        const status = await api('/api/status'); // { ok, scripts, tasks, monitors }
+        if (status && status.ok) {
+          $('#system-status')?.classList.remove('bg-red-500');
+          $('#system-status')?.classList.add('bg-green-500');
+          $('#system-status').textContent = '運行中';
+          $('#total-scripts').textContent  = status.scripts ?? 0;
+          $('#total-tasks').textContent    = status.tasks   ?? 0;
+          $('#total-monitors').textContent = status.monitors?? 0;
+        } else {
+          throw new Error('backend not ok');
+        }
+      } catch (e) {
+        $('#system-status')?.classList.remove('bg-green-500');
+        $('#system-status')?.classList.add('bg-red-500');
+        $('#system-status').textContent = '未啟動';
+        $('#total-scripts').textContent = '0';
+        $('#total-tasks').textContent   = '0';
+        $('#total-monitors').textContent= '0';
+      }
+
+      // 計算「運行中」= enabled 的 task 數
+      try {
+        const tasks = await api('/api/tasks');
+        const running = Array.isArray(tasks) ? tasks.filter(t => !!t.enabled).length : 0;
+        $('#running-tasks').textContent = running;
+      } catch {
+        $('#running-tasks').textContent = '0';
+      }
+    }
+
+    // ---- 表格渲染工具 ----
+    function renderRows(tbody, rows, tmpl) {
+      tbody.innerHTML = '';
+      rows.forEach((r,i) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = tmpl(r,i);
+        tbody.appendChild(tr);
+      });
+    }
+
+    // ---- DOM 綁定 ----
+    window.addEventListener('DOMContentLoaded', () => {
+      // 分頁切換（保留你原本的 id）
+      window.switchTab = (name)=>{
+        $$('.tab-content').forEach(el=>el.classList.remove('active'));
+        $('#'+name+'-content')?.classList.add('active');
+        $$('.tab-button').forEach(el=>el.classList.remove('text-blue-600','border-blue-500'));
+        $('#'+name+'-tab')?.classList.add('text-blue-600','border-blue-500');
+      };
+
+      // 初始載入統計
+      loadStats();
+
+      // === Scripts ===
+      $('#btn-add-script')?.addEventListener('click', async ()=>{
+        const body = {
+          name:    $('#sc-name').value.trim(),
+          type:    $('#sc-type').value,
+          content: $('#sc-content').value
+        };
+        const res = await api('/api/scripts', {method:'POST', body: JSON.stringify(body)});
+        alert('建立 Script：' + JSON.stringify(res));
+        $('#btn-load-scripts')?.click();
+        loadStats();
+      });
+
+      $('#btn-load-scripts')?.addEventListener('click', async ()=>{
+        const res = await api('/api/scripts'); // [{id,name,type}]
+        const tbody = $('#tbl-scripts tbody'); if (!tbody) return;
+        renderRows(tbody, Array.isArray(res)?res:[], (r)=>`
+          <td class="px-2 py-1">${r.id}</td>
+          <td>${r.name}</td>
+          <td>${r.type||''}</td>
+          <td class="space-x-2">
+            <button class="px-2 py-1 bg-emerald-600 text-white rounded" onclick="runScriptRow(${r.id})">執行</button>
+            <button class="px-2 py-1 bg-amber-500 text-white rounded" onclick="editScriptRow(${r.id})">更改</button>
+            <button class="px-2 py-1 bg-red-600 text-white rounded" onclick="deleteScriptRow(${r.id})">刪除</button>
+          </td>
+        `);
+      });
+
+      // === Tasks ===
+      $('#btn-open-task-modal')?.addEventListener('click', openTaskModal);
+      $('#md-btn-cancel')?.addEventListener('click', closeTaskModal);
+      $('#task-modal')?.addEventListener('click', (e)=>{ if(e.target.id==='task-modal') closeTaskModal(); });
+      document.addEventListener('keydown', (e)=>{ if(e.key==='Escape' && !$('#task-modal').classList.contains('hidden')) closeTaskModal(); });
+
+      $('#btn-add-task')?.addEventListener('click', async ()=>{
+        const name = $('#md-tk-name').value.trim();
+        const scriptId = Number($('#md-tk-script-id').value);
+        if (!name || !scriptId) { alert('請輸入名稱與 Script ID'); return; }
+        const body = {
+          name,
+          script_id: scriptId,
+          credential_name: ($('#md-tk-cred').value||'').trim() || null,
+          cron_expr: ($('#md-tk-cron').value||'').trim() || null,
+          enabled: Number($('#md-tk-enabled').value),
+          notify_on_success: Number($('#md-tk-notify-ok').value),
+          notify_on_error: Number($('#md-tk-notify-err').value)
+        };
+        const res = await api('/api/tasks', {method:'POST', body: JSON.stringify(body)});
+        alert('建立 Task：' + JSON.stringify(res));
+        closeTaskModal();
+        $('#btn-load-tasks')?.click();
+        loadStats();
+      });
+
+      $('#btn-load-tasks')?.addEventListener('click', async ()=>{
+        const res = await api('/api/tasks'); // [{id,name,script_id,cron_expr,enabled}]
+        const tbody = $('#tbl-tasks tbody'); if (!tbody) return;
+        renderRows(tbody, Array.isArray(res)?res:[], (r)=>`
+          <td class="px-2 py-1">${r.id}</td>
+          <td>${r.name}</td>
+          <td>${r.script_id}</td>
+          <td>${r.cron_expr||''}</td>
+          <td>${r.enabled? '✓':'—'}</td>
+          <td class="space-x-2">
+            <button class="px-2 py-1 bg-emerald-600 text-white rounded" onclick="runTaskRow(${r.id})">執行</button>
+            <button class="px-2 py-1 bg-amber-500 text-white rounded" onclick="editTaskRow(${r.id})">更改</button>
+            <button class="px-2 py-1 bg-gray-600 text-white rounded" onclick="toggleTaskRow(${r.id}, ${r.enabled})">${r.enabled ? '暫停' : '啟用'}</button>
+            <button class="px-2 py-1 bg-red-600 text-white rounded" onclick="deleteTaskRow(${r.id})">刪除</button>
+          </td>
+        `);
+      });
+
+      // === Monitors ===
+      $('#btn-add-monitor')?.addEventListener('click', async ()=>{
+        const kind = $('#mn-kind').value;
+        const body = {
+          name: $('#mn-name').value.trim(),
+          kind,
+          url: $('#mn-url').value.trim(),
+          compare_mode: $('#mn-compare').value,
+          selector:  kind==='web'  ? $('#mn-extra').value.trim() : null,
+          json_path: kind==='json' ? $('#mn-extra').value.trim() : null,
+          cron_expr: ($('#mn-cron').value||'').trim() || null,
+          enabled: Number($('#mn-enabled').value)
+        };
+        const res = await api('/api/monitors', {method:'POST', body: JSON.stringify(body)});
+        alert('建立 Monitor：' + JSON.stringify(res));
+        $('#btn-load-monitors')?.click();
+        loadStats();
+      });
+
+      $('#btn-load-monitors')?.addEventListener('click', async ()=>{
+        const res = await api('/api/monitors'); // [{id,name,kind,compare_mode,cron_expr,enabled}]
+        const tbody = $('#tbl-monitors tbody'); if (!tbody) return;
+        renderRows(tbody, Array.isArray(res)?res:[], (r)=>`
+          <td class="px-2 py-1">${r.id}</td>
+          <td>${r.name}</td>
+          <td>${r.kind||'web'}</td>
+          <td>${r.compare_mode||'text'}</td>
+          <td>${r.cron_expr||''}</td>
+          <td>${r.enabled? '✓':'—'}</td>
+          <td class="space-x-2">
+            <button class="px-2 py-1 bg-emerald-600 text-white rounded" onclick="runMonitorRow(${r.id})">執行</button>
+            <button class="px-2 py-1 bg-amber-500 text-white rounded" onclick="editMonitorRow(${r.id})">更改</button>
+            <button class="px-2 py-1 bg-red-600 text-white rounded" onclick="deleteMonitorRow(${r.id})">刪除</button>
+          </td>
+        `);
+      });
+
+      // === Credentials ===
+      $('#btn-add-cred')?.addEventListener('click', async ()=>{
+        const body = { name: $('#cr-name').value.trim(), username: $('#cr-user').value, password: $('#cr-pass').value };
+        const res = await api('/api/credentials', {method:'POST', body: JSON.stringify(body)});
+        alert('建立 Credential：' + JSON.stringify(res));
+        $('#btn-load-creds')?.click();
+      });
+
+      $('#btn-load-creds')?.addEventListener('click', async ()=>{
+        const res = await api('/api/credentials'); // [{id,name,created_at}]
+        const tbody = $('#tbl-creds tbody'); if (!tbody) return;
+        renderRows(tbody, Array.isArray(res)?res:[], (r)=>`
+          <td class="px-2 py-1">${r.id}</td>
+          <td>${r.name}</td>
+          <td>${r.created_at||''}</td>
+          <td class="space-x-2">
+            <button class="px-2 py-1 bg-amber-500 text-white rounded" onclick="editCredRow(${r.id})">更改</button>
+            <button class="px-2 py-1 bg-red-600 text-white rounded" onclick="deleteCredRow(${r.id})">刪除</button>
+          </td>
+        `);
+      });
+
+      // === Executions & Records ===
+      $('#btn-load-execs')?.addEventListener('click', async ()=>{
+        const id = ($('#ex-task-id').value||'').trim();
+        const res = await api('/api/executions?taskId='+encodeURIComponent(id));
+        const tbody = $('#tbl-execs tbody'); if (!tbody) return;
+        renderRows(tbody, Array.isArray(res)?res:[], (r)=>`
+          <td class="px-2 py-1">${r.id}</td>
+          <td>${r.status}</td>
+          <td>${r.started_at||''}</td>
+          <td>${r.finished_at||''}</td>
+          <td>${r.rows_count??''}</td>
+          <td>${r.error_message||''}</td>
+        `);
+      });
+
+      $('#btn-load-records')?.addEventListener('click', async ()=>{
+        const id = ($('#ex-task-id').value||'').trim();
+        const res = await api('/api/records?taskId='+encodeURIComponent(id));
+        const tbody = $('#tbl-records tbody'); if (!tbody) return;
+        renderRows(tbody, Array.isArray(res)?res:[], (r,i)=>`
+          <td class="px-2 py-1">${i+1}</td>
+          <td><small class="font-mono">${JSON.stringify(r)}</small></td>
+        `);
+        const a = $('#a-export'); if (a) a.href = '/api/export/'+encodeURIComponent(id)+'.csv';
+      });
+
+      // 啟動時先把列表清一次（可選）
+      $('#btn-load-scripts')?.click();
+      $('#btn-load-tasks')?.click();
+      $('#btn-load-monitors')?.click();
+      $('#btn-load-creds')?.click();
+    });
+  </script>
+</body>
+</html>

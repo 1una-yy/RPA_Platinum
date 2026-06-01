@@ -1,0 +1,5 @@
+{
+  "name": "hello-example",
+  "type": "json",
+  "content": "[{\"type\":\"goto\",\"url\":\"https://example.com\"},{\"type\":\"waitForSelector\",\"selector\":\"h1\"},{\"type\":\"extract\",\"rowSelector\":\"body\",\"fields\":[{\"name\":\"title\",\"selector\":\"h1\"}]}]"
+}
